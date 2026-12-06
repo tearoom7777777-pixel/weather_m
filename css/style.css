@@ -52,7 +52,25 @@ h3 { font-size: 1rem; margin: 0 0 10px; font-weight: 800; }
 .hero-inner { max-width: 1080px; margin: 0 auto; padding: 18px 16px 70px; position: relative; z-index: 1; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.05rem; }
 .brand img { border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
-.brand .glass-btn { margin-left: auto; }
+.brand #refreshBtn { margin-left: 8px; }
+.mywx {
+  margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 58vw;
+  height: 46px; padding: 0 12px 0 10px; border-radius: 16px; color: #fff; text-align: left;
+  border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.14); backdrop-filter: blur(10px);
+}
+.mywx:active { transform: scale(.97); }
+.mw-ic { font-size: 1.45rem; line-height: 1; flex: none; }
+.mw-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.mw-t b { font-size: .98rem; font-weight: 800; white-space: nowrap; }
+.mw-t b i { font-style: normal; font-weight: 600; font-size: .74rem; opacity: .8; margin-left: 4px; }
+.mw-t small { font-size: .72rem; font-weight: 600; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mywx.busy .mw-ic { animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.sort-seg { display: flex; gap: 4px; background: #eef2ef; padding: 3px; border-radius: 12px; }
+.sort-seg button { border: 0; background: none; padding: 6px 10px; border-radius: 9px; font-weight: 700; font-size: .8rem; color: var(--muted); }
+.sort-seg button.on { background: #fff; color: var(--pine-3); box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+.list-note { margin: -6px 0 10px; }
+.dist { display: inline-block; font-size: .74rem; font-weight: 700; color: var(--pine-3); background: #e6f1ec; border-radius: 6px; padding: 1px 6px; margin-left: 4px; vertical-align: 1px; }
 .hero-date { margin: 28px 0 6px; opacity: .75; font-weight: 600; font-size: .92rem; }
 .hero h1 { margin: 0 0 22px; font-size: clamp(1.8rem, 6vw, 2.8rem); line-height: 1.18; font-weight: 900; letter-spacing: -0.03em; }
 .glass-btn {
@@ -348,7 +366,7 @@ body > #map { display: none; }
 }
 @media (min-width: 1000px) {
   .panel[data-panel="weather"] { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
-  .panel[data-panel="weather"] > #alerts, .panel[data-panel="weather"] > .tiles, .panel[data-panel="weather"] > .card:nth-of-type(1) { grid-column: 1 / -1; }
+  .panel[data-panel="weather"] > #alerts, .panel[data-panel="weather"] > .tiles, .panel[data-panel="weather"] > #hourlyCard, .panel[data-panel="weather"] > #courseCard, .panel[data-panel="weather"] > #dailyCard { grid-column: 1 / -1; }
 }
 
 /* ---------- 출발지 검색 보강 ---------- */
@@ -365,3 +383,42 @@ body > #map { display: none; }
 .leaflet-container.picking { cursor: crosshair !important; outline: 3px solid var(--amber); outline-offset: -3px; }
 
 .ban { color: var(--danger); font-weight: 800; }
+
+/* ---------- 지도: 내 위치 ---------- */
+.loc-ctl a { width: 34px; height: 34px; line-height: 34px; font-size: 18px; display: grid; place-items: center; background: #fff; color: var(--ink); text-decoration: none; }
+.loc-ctl a.on { background: #1a73e8; color: #fff; }
+.loc-ctl a.busy { animation: pulse 1s infinite; }
+.leaflet-bottom.leaflet-left .loc-info { margin-bottom: 24px; }
+.loc-info { background: rgba(255,255,255,.95); border-radius: 12px; padding: 7px 10px; font-size: .8rem; font-weight: 700; box-shadow: 0 2px 10px rgba(0,0,0,.2); max-width: 260px; line-height: 1.45; }
+.loc-info small { display: block; font-weight: 600; color: var(--muted); font-size: .72rem; }
+.loc-info:empty { display: none; }
+.me-dot { background: none; border: 0; }
+.me-dot span { display: block; width: 18px; height: 18px; border-radius: 50%; background: #1a73e8; border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(26,115,232,.35), 0 2px 6px rgba(0,0,0,.35); }
+
+/* ---------- 산행코스 ---------- */
+.course-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 4px; }
+.course-sum div { background: #f3f6f4; border-radius: 12px; padding: 9px 10px; }
+.course-sum small { display: block; color: var(--muted); font-weight: 700; font-size: .72rem; }
+.course-sum b { font-size: 1.12rem; font-weight: 900; }
+.course-sum b i { font-style: normal; font-size: .74rem; font-weight: 700; color: var(--muted); }
+.course-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.course-head h3 { margin: 0; flex: 1; }
+.course-path { font-size: .86rem; color: #33443c; margin: 2px 0 0; }
+.course-path b { color: var(--pine-3); }
+.profile { width: 100%; height: 120px; display: block; margin-top: 8px; }
+.profile .pa { fill: url(#pfGrad); }
+.profile .pl { fill: none; stroke: var(--pine-3); stroke-width: 2.2; stroke-linejoin: round; }
+.profile text { font-size: 10px; fill: var(--muted); font-weight: 700; }
+.profile .grid-l { stroke: var(--line); stroke-dasharray: 3 3; }
+.course-warn { margin: 8px 0 0; padding: 8px 10px; background: #fff7e8; color: #6b4a00; border-radius: 10px; font-size: .82rem; }
+.course-card .btn { margin-top: 10px; }
+.rel-list li .sw { width: 10px; height: 34px; border-radius: 4px; flex: none; }
+.rel-list li.on { background: #eef7f2; }
+@media (max-width: 760px) {
+  .course-sum { grid-template-columns: repeat(2, 1fr); }
+  .mywx { max-width: 52vw; }
+}
+.km-mk { background: none; border: 0; }
+.km-mk span { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #7b2ff7; color: #fff; font-size: 11px; font-weight: 800; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.lvl { font-size: .76rem; font-weight: 800; color: #fff; background: var(--sc); border-radius: 8px; padding: 3px 8px; }
+.course-line { display: inline-block; width: 22px; height: 5px; border-radius: 3px; background: #7b2ff7; vertical-align: middle; box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px #ccc; }

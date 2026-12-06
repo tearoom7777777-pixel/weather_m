@@ -163,7 +163,15 @@ const Kakao = (() => {
     const r = await wrap((cb) => geo.coord2Address(lon, lat, cb));
     return r[0] ? (r[0].road_address?.address_name || r[0].address?.address_name) : null;
   }
-  return { load, search, reverse };
+  async function region(lat, lon) {
+    if (!(await load())) return null;
+    const geo = new kakao.maps.services.Geocoder();
+    const r = await wrap((cb) => geo.coord2RegionCode(lon, lat, cb));
+    const h = r.find((x) => x.region_type === "H") || r[0];
+    return h ? { full: [h.region_1depth_name, h.region_2depth_name, h.region_3depth_name].filter(Boolean).join(" "),
+                 short: [h.region_2depth_name, h.region_3depth_name].filter(Boolean).join(" ") } : null;
+  }
+  return { load, search, reverse, region };
 })();
 
 async function nominatim(q) {
@@ -202,6 +210,34 @@ async function reverseGeocode(lat, lon) {
     const d = await getJSON(`https://nominatim.openstreetmap.org/reverse?${p}`, {}, 8000);
     return d.display_name ? d.display_name.split(",").slice(0, 3).map((s) => s.trim()).reverse().join(" ") : null;
   } catch { return null; }
+}
+
+// 내 위치 동네 이름 (예: "분당구 정자동")
+async function regionName(lat, lon) {
+  const k = await Kakao.region(lat, lon).catch(() => null);
+  if (k) return k;
+  const p = new URLSearchParams({ lat, lon, format: "json", "accept-language": "ko", zoom: "16", addressdetails: "1" });
+  const d = await getJSON(`https://nominatim.openstreetmap.org/reverse?${p}`, {}, 10000);
+  const a = d.address || {};
+  const city = a.city || a.county || a.province || a.state || "";
+  const gu = a.borough || a.city_district || a.district || "";
+  const dong = a.quarter || a.suburb || a.neighbourhood || a.village || a.town || a.hamlet || "";
+  const parts = [city, gu, dong].filter((x, i, arr) => x && arr.indexOf(x) === i);
+  if (!parts.length) return null;
+  return { full: parts.join(" "), short: parts.slice(-2).join(" ") };
+}
+
+// 한 지점(내 위치)의 현재 날씨 – 지면 기준
+async function fetchPointWeather(lat, lon) {
+  const p = new URLSearchParams({
+    latitude: lat, longitude: lon,
+    current: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m",
+    hourly: "precipitation_probability", forecast_days: "1",
+    wind_speed_unit: "ms", timezone: "Asia/Seoul"
+  });
+  const d = await getJSON(`${API.weather}?${p}`, {}, 12000);
+  const i = Math.max(d.hourly.time.findIndex((t) => t >= d.current.time.slice(0, 13)), 0);
+  return { ...d.current, pop: d.hourly.precipitation_probability[i] ?? 0 };
 }
 
 // 자동차 경로

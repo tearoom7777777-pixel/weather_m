@@ -6,7 +6,10 @@ const S = {
   m: null,                         // 상세 화면의 산
   detail: null,                    // 상세 예보
   pois: [], poiType: "all", poiLoaded: null,
-  from: null, routeTarget: null, tab: "weather"
+  from: null, routeTarget: null, tab: "weather",
+  myLoc: null,                     // 내 위치 {lat, lon, name, full, wx}
+  sort: store.get("wm_sort", ""),
+  course: null
 };
 
 /* ------------------------------ 홈 ------------------------------ */
@@ -28,7 +31,52 @@ function initHome() {
     const c = e.target.closest("[data-id]");
     if (c) location.hash = "m=" + c.dataset.id;
   };
-  $("#refreshBtn").onclick = loadAll;
+  $("#refreshBtn").onclick = () => { loadAll(); if (S.myLoc) loadMyWeather(); };
+
+  // 내 위치 날씨
+  $("#myWx").onclick = () => loadMyWeather();
+  $$("#sortSeg button").forEach((b) => b.classList.toggle("on", b.dataset.sort === S.sort));
+  $("#sortSeg").onclick = (e) => {
+    const b = e.target.closest("[data-sort]"); if (!b) return;
+    S.sort = b.dataset.sort; store.set("wm_sort", S.sort);
+    $$("#sortSeg button").forEach((x) => x.classList.toggle("on", x === b));
+    if (S.sort === "near" && !S.myLoc) loadMyWeather(); else renderList();
+  };
+  // 이미 위치를 허용한 적이 있으면 자동으로 표시
+  const auto = () => loadMyWeather(true);
+  if (store.get("wm_loc_ok", false)) auto();
+  else navigator.permissions?.query({ name: "geolocation" }).then((r) => r.state === "granted" && auto()).catch(() => {});
+}
+
+let myBusy = false;
+async function loadMyWeather(silent) {
+  if (myBusy) return;
+  myBusy = true;
+  const btn = $("#myWx");
+  btn.classList.add("busy");
+  if (!S.myLoc) btn.innerHTML = `<span class="mw-ic">📍</span><span class="mw-t"><b>위치 찾는 중…</b><small>GPS 확인</small></span>`;
+  try {
+    const p = await getPosition({ enableHighAccuracy: false, maximumAge: 300000, timeout: 15000 });
+    store.set("wm_loc_ok", true);
+    const [w, rg] = await Promise.all([fetchPointWeather(p.lat, p.lon), regionName(p.lat, p.lon).catch(() => null)]);
+    S.myLoc = { ...p, name: rg?.short || "내 위치", full: rg?.full || "", wx: w };
+    renderMyWx();
+    renderList();
+  } catch (e) {
+    const denied = e && e.code === 1;
+    if (denied) store.set("wm_loc_ok", false);
+    if (!S.myLoc) btn.innerHTML = `<span class="mw-ic">📍</span><span class="mw-t"><b>내 위치 날씨</b><small>${denied ? "위치 권한을 켜 주세요" : silent ? "눌러서 GPS 켜기" : "다시 눌러 주세요"}</small></span>`;
+    if (S.sort === "near" && !S.myLoc) { S.sort = ""; $$("#sortSeg button").forEach((x) => x.classList.toggle("on", x.dataset.sort === "")); }
+  } finally {
+    myBusy = false;
+    btn.classList.remove("busy");
+  }
+}
+function renderMyWx() {
+  const L = S.myLoc, w = L.wx, [ic, desc] = wx(w.weather_code);
+  const btn = $("#myWx");
+  btn.title = `${L.full || L.name} · ${desc} · 체감 ${r1(w.apparent_temperature)}° · 바람 ${r1(w.wind_speed_10m)}m/s · 강수확률 ${r0(w.pop)}% (누르면 새로고침)`;
+  btn.innerHTML = `<span class="mw-ic">${ic}</span><span class="mw-t"><b>${r0(w.temperature_2m)}°<i>체감 ${r0(w.apparent_temperature)}°</i></b><small>📍 ${esc(L.name)}</small></span>`;
 }
 
 async function loadAll() {
@@ -59,7 +107,9 @@ function filtered() {
 }
 
 function renderList() {
-  const list = filtered().sort((a, b) => S.favs.includes(b.id) - S.favs.includes(a.id));
+  const near = S.sort === "near" && S.myLoc;
+  const dist = (m) => (S.myLoc ? distanceM(S.myLoc.lat, S.myLoc.lon, m.lat, m.lon) : 0);
+  const list = filtered().sort((a, b) => (S.favs.includes(b.id) - S.favs.includes(a.id)) || (near ? dist(a) - dist(b) : 0));
   $("#listTitle").textContent = (S.area || "전체") + ` 산 · ${list.length}곳`;
 
   const scored = list.filter((m) => S.now[m.id] && !m.restricted).sort((a, b) => S.now[b.id].score - S.now[a.id].score).slice(0, 3);
@@ -79,12 +129,12 @@ function renderList() {
 
 function cardHTML(m) {
   const c = S.now[m.id], fav = S.favs.includes(m.id);
-  if (!c) return `<article class="mcard" data-id="${m.id}"><div class="m-top"><div><h3>${m.name}</h3><p>${m.peak} ${m.alt.toLocaleString()}m · ${m.region}</p></div></div></article>`;
+  if (!c) return `<article class="mcard" data-id="${m.id}"><div class="m-top"><div><h3>${m.name}</h3><p>${m.peak} ${m.alt.toLocaleString()}m · ${m.region}${distTag(m)}</p></div></div></article>`;
   const [ic, desc, kind] = wx(c.weather_code), g = scoreGrade(c.score);
   return `<article class="mcard wx-${kind}" data-id="${m.id}">
     <div class="m-top">
       <div><h3>${m.name} <button class="star ${fav ? "on" : ""}" data-fav="${m.id}" aria-label="즐겨찾기">${fav ? "★" : "☆"}</button></h3>
-        <p>${m.peak} ${m.alt.toLocaleString()}m · ${m.region}${m.restricted ? '<br><span class="ban">🚫 등산 불가 · 근무지 날씨 참고</span>' : ""}</p></div>
+        <p>${m.peak} ${m.alt.toLocaleString()}m · ${m.region}${distTag(m)}${m.restricted ? '<br><span class="ban">🚫 등산 불가 · 근무지 날씨 참고</span>' : ""}</p></div>
       <div class="m-temp"><span class="ic">${ic}</span><b>${r0(c.temperature_2m)}°</b></div>
     </div>
     <div class="m-desc">${desc}</div>
@@ -95,6 +145,10 @@ function cardHTML(m) {
     </div>
     <div class="score ${g.cls}"><div class="bar"><i style="width:${c.score}%"></i></div><span>산행지수 ${c.score} · ${g.label}</span></div>
   </article>`;
+}
+
+function distTag(m) {
+  return S.myLoc ? ` <span class="dist">📍 ${fmtDist(distanceM(S.myLoc.lat, S.myLoc.lon, m.lat, m.lon))}</span>` : "";
 }
 
 function toggleFav(id) {
@@ -190,12 +244,16 @@ async function openDetail(id) {
   setTab("weather");
   $("#dNow").innerHTML = `<div class="d-loading">불러오는 중…</div>`;
   $("#alerts").innerHTML = $("#compare").innerHTML = $("#hourly").innerHTML = $("#daily").innerHTML = "";
+  S.detail = null;
+  MapView.clearCourse(); MapView._courseFor = null;
+  loadCourse(m);
 
   try {
     const [d, base, air] = await Promise.all([fetchDetail(m), fetchBaseTemp(m).catch(() => null), fetchAir(m).catch(() => null)]);
     if (S.m !== m) return;
     S.detail = d;
     renderWeather(m, d, base, air);
+    renderCourseCard();
     renderGear();
   } catch {
     $("#dNow").innerHTML = `<div class="d-loading">예보를 불러오지 못했어요. 잠시 후 다시 열어 주세요.</div>`;
@@ -205,12 +263,15 @@ async function openDetail(id) {
 function setTab(tab) {
   S.tab = tab;
   if (tab !== "route") MapView.cancelPick();
+  if (tab !== "course") MapView.drawRelation(null);
   $$("#tabs [data-tab]").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   $$(".panel").forEach((p) => (p.hidden = p.dataset.panel !== tab));
-  if (["terrain", "nearby", "route"].includes(tab)) {
+  if (["terrain", "course", "nearby", "route"].includes(tab)) {
     const first = !document.querySelector(".leaflet-container");
     MapView.attach($("#slot-" + tab));
     if (first || MapView._shown !== S.m.id) { MapView.showMountain(S.m); MapView._shown = S.m.id; }
+    drawCourseIfReady();
+    if (tab === "course" && S.course?.ok) MapView.fitCourse(S.course);
     if (tab === "nearby" && !S.poiLoaded) loadPOIs(S.m.base.lat, S.m.base.lon, S.m.base.name);
     MapView.showPOIs(tab === "nearby" ? visiblePOIs() : [], routeToPOI);
   }
@@ -330,6 +391,109 @@ function renderHourly(h, start) {
     <div class="h-row h-w">${idx.map((i) => `<span class="${h.wind_speed_10m[i] >= 14 ? "warn" : ""}">${windArrow(h.wind_direction_10m[i])}<b>${r1(h.wind_speed_10m[i])}</b><small>돌풍 ${r0(h.wind_gusts_10m[i])}</small></span>`).join("")}</div>`;
 }
 
+/* ---------- 산행코스 ---------- */
+async function loadCourse(m) {
+  S.course = null;
+  $("#relCard").hidden = true; $("#relList").innerHTML = "";
+  const q = encodeURIComponent;
+  $("#courseLinks").innerHTML = `
+    <a href="https://map.naver.com/p/search/${q(m.name + " 등산로")}" target="_blank" rel="noopener">🟢 네이버지도 등산로</a>
+    <a href="https://map.kakao.com/?q=${q(m.name + " 등산로")}" target="_blank" rel="noopener">🟡 카카오맵 등산로</a>
+    <a href="https://www.knps.or.kr/" target="_blank" rel="noopener">🏞️ 국립공원 탐방로·통제</a>
+    <a href="https://www.forest.go.kr/" target="_blank" rel="noopener">🌳 산림청 숲길</a>`;
+  const loading = `<div class="card muted"><span class="spin"></span> ${esc(m.base.name)} → ${esc(m.peak)} 등산로를 찾는 중… (10초 정도 걸릴 수 있어요)</div>`;
+  $("#courseInfo").innerHTML = loading;
+  $("#courseCard").hidden = false;
+  $("#courseCard").innerHTML = `<p class="muted small" style="margin:0"><span class="spin"></span> 산행코스 계산 중…</p>`;
+  let c;
+  try { c = await Course.load(m); }
+  catch { c = { error: true }; }
+  if (S.m !== m) return;
+  S.course = c;
+  renderCourseInfo();
+  renderCourseCard();
+  drawCourseIfReady();
+  if (S.tab === "course" && c.ok) MapView.fitCourse(c);
+}
+
+function drawCourseIfReady() {
+  const c = S.course;
+  if (!c?.ok || MapView._shown !== S.m.id || MapView._courseFor === S.m.id) return;
+  MapView.drawCourse(c);
+  MapView._courseFor = S.m.id;
+}
+
+function courseSummaryHTML(c, m) {
+  const [lv, cls] = c.level;
+  return `<div class="course-head"><h3>🥾 추천 산행코스</h3><span class="lvl ${cls}">${lv}</span></div>
+    <p class="course-path"><b>🚩 ${esc(m.base.name)}</b> → <b>⛰️ ${esc(m.peak)} ${m.alt.toLocaleString()}m</b></p>
+    <div class="course-sum">
+      <div><small>편도 거리</small><b>${fmtDist(c.dist)}</b></div>
+      <div><small>누적 오르막</small><b>${c.estimated ? "약 " : ""}${r0(c.up)}<i>m</i></b></div>
+      <div><small>오르는 시간</small><b>${fmtH(c.upH)}</b></div>
+      <div><small>왕복(같은 길)</small><b>${fmtH(c.totalH)}</b></div>
+    </div>`;
+}
+
+function courseWarnHTML(c) {
+  const w = [];
+  if (c.baseSnap > 250) w.push(`들머리에서 등산로 시작점까지 약 ${fmtDist(c.baseSnap)} 떨어져 있어 그 구간은 직선으로 표시했어요.`);
+  if (c.peakSnap > 200) w.push(`정상 바로 앞 ${fmtDist(c.peakSnap)}은 지도에 길이 없어 직선으로 이었어요.`);
+  if (c.estimated) w.push("고도 자료를 받지 못해 오르막은 정상 높이로 추정했어요.");
+  return w.length ? `<p class="course-warn">⚠️ ${w.join(" ")}</p>` : "";
+}
+
+function renderCourseInfo() {
+  const c = S.course, m = S.m;
+  if (c.blocked) {
+    $("#courseInfo").innerHTML = `<div class="alert danger"><span>🚫</span><div><b>등산 불가</b><p>일반인 출입이 제한된 지역이라 산행 코스를 표시하지 않습니다.</p></div></div>`;
+  } else if (c.short) {
+    $("#courseInfo").innerHTML = `<div class="card"><p>🚗 ${esc(m.name)}은(는) 전망대 바로 앞까지 차로 갈 수 있어 따로 산행 코스가 없어요. <b>길찾기</b> 탭을 이용하세요.</p></div>`;
+  } else if (c.error || c.none) {
+    $("#courseInfo").innerHTML = `<div class="card"><p>${c.error ? "등산로 자료 서버가 바빠서 코스를 불러오지 못했어요." : "이 산은 지도에 등록된 등산로가 연결되어 있지 않아 코스를 자동으로 그리지 못했어요."}</p>
+      <p class="muted small">지도의 빨강·파랑 등산로 선과 아래 네이버·카카오 등산로 검색을 이용하세요.</p>
+      ${c.error ? `<button class="btn primary" id="courseRetry">↻ 다시 시도</button>` : ""}</div>`;
+    const rb = $("#courseRetry"); if (rb) rb.onclick = () => loadCourse(m);
+  } else {
+    $("#courseInfo").innerHTML = `<div class="card">${courseSummaryHTML(c, m)}${Course.profileSVG(c, m)}
+      <p class="muted small" style="margin:6px 0 0"><span class="course-line"></span> 보라색 선이 추천 코스예요 (숫자 = km). 지도 왼쪽 위 ◎ 를 누르면 내 위치가 함께 보여요.</p>
+      ${courseWarnHTML(c)}</div>`;
+  }
+  const rels = c.rels || [];
+  $("#relCard").hidden = !rels.length;
+  $("#relList").innerHTML = rels.map((r, i) => `<li data-rel="${i}">
+      <span class="sw" style="background:${/^#?[0-9a-f]{3,6}$/i.test(r.colour) ? (r.colour[0] === "#" ? r.colour : "#" + r.colour) : "#0b8a7a"}"></span>
+      <span class="pn"><b>${esc(r.name)}</b><small>${[r.ref && "번호 " + esc(r.ref), r.distance && esc(r.distance) + (/km|m$/.test(r.distance) ? "" : "km")].filter(Boolean).join(" · ") || "지도에서 보기"}</small></span>
+      <span class="btn sm ghost">지도</span></li>`).join("");
+  $("#relList").onclick = (e) => {
+    const li = e.target.closest("[data-rel]"); if (!li) return;
+    const on = li.classList.contains("on");
+    $$("#relList li").forEach((x) => x.classList.remove("on"));
+    if (on) { MapView.drawRelation(null); if (c.ok) MapView.fitCourse(c); return; }
+    li.classList.add("on");
+    MapView.attach($("#slot-course"));
+    MapView.drawRelation(rels[+li.dataset.rel]);
+    $("#slot-course").scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+}
+
+// 날씨 탭의 코스 요약 + 일몰 기준 늦어도 출발 시각
+function renderCourseCard() {
+  const c = S.course, m = S.m, el = $("#courseCard");
+  if (!c) return;
+  if (!c.ok) { el.hidden = true; return; }
+  el.hidden = false;
+  let tip = "";
+  const ss = S.detail?.daily?.sunset?.[0];
+  if (ss) {
+    const [h, mi] = ss.slice(11).split(":").map(Number);
+    const latest = new Date(0, 0, 0, h, mi - Math.round(c.totalH * 60) - 30);
+    tip = `<p class="muted small" style="margin:8px 0 0">🌇 오늘 일몰 ${ss.slice(11)} · 해 지기 전에 내려오려면 <b>${latest.toTimeString().slice(0, 5)}</b> 전에는 출발하세요 (휴식 30분 포함).</p>`;
+  }
+  el.innerHTML = courseSummaryHTML(c, m) + tip + `<button class="btn ghost sm" id="goCourse">🗺️ 코스 지도·고도 그래프 보기</button>`;
+  $("#goCourse").onclick = () => setTab("course");
+}
+
 /* ---------- 링크 ---------- */
 function renderLinks() {
   const m = S.m, q = (s) => encodeURIComponent(s);
@@ -443,10 +607,11 @@ function pickOnMap() {
     doRoute();
   });
 }
-function getPosition() {
+function getPosition(opts) {
   return new Promise((ok, no) => {
     if (!navigator.geolocation) return no();
-    navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), no, { enableHighAccuracy: true, timeout: 15000 });
+    navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), no,
+      opts || { enableHighAccuracy: true, timeout: 15000 });
   });
 }
 async function useMyLocation() {
@@ -538,7 +703,7 @@ function renderGear() {
 function route() {
   const id = new URLSearchParams(location.hash.slice(1)).get("m");
   if (id) openDetail(id);
-  else { $("#detail").hidden = true; $("#home").hidden = false; }
+  else { $("#detail").hidden = true; $("#home").hidden = false; MapView.stopLocate(); }
 }
 
 initHome();

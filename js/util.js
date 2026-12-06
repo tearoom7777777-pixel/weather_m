@@ -92,3 +92,8 @@ function fmtDur(s) {
   return h ? `${h}시간 ${m}분` : `${m}분`;
 }
 const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+// 산행 시간(시간 단위) → "2시간 30분" (10분 단위 반올림)
+function fmtH(h) {
+  const t = Math.max(10, Math.round((h * 60) / 10) * 10), hh = Math.floor(t / 60), mm = t % 60;
+  return hh ? `${hh}시간${mm ? " " + mm + "분" : ""}` : `${mm}분`;
+}

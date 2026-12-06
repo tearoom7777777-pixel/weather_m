@@ -1,7 +1,7 @@
 // 서비스 워커: 앱 화면 파일은 저장해 두고(오프라인에서도 열림),
 // 날씨 데이터는 항상 인터넷에서 최신으로 받아옵니다.
 // 파일을 수정해 다시 올릴 때는 아래 버전 숫자를 올려 주세요. (예: v2)
-const CACHE = "weather_m-v8";
+const CACHE = "weather_m-v9";
 const SHELL = [
   "./",
   "index.html",
@@ -11,6 +11,7 @@ const SHELL = [
   "js/util.js",
   "js/api.js",
   "js/map.js",
+  "js/course.js",
   "js/app.js",
   "manifest.json",
   "icons/icon-192.png",

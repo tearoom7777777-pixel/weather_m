@@ -25,6 +25,7 @@
       <div class="brand">
         <img src="icons/icon-192.png" alt="" width="36" height="36">
         <span>산악날씨</span>
+        <button id="myWx" class="mywx" aria-label="내 위치 날씨"><span class="mw-ic">📍</span><span class="mw-t"><b>내 위치 날씨</b><small>눌러서 GPS 켜기</small></span></button>
         <button id="refreshBtn" class="glass-btn" aria-label="새로고침">⟳</button>
       </div>
       <p class="hero-date" id="today"></p>
@@ -48,7 +49,9 @@
       <div class="best" id="best"></div>
     </section>
     <section>
-      <div class="sec-head"><h2 id="listTitle">전체 산</h2><span class="muted small">★ 즐겨찾기는 맨 위에 고정</span></div>
+      <div class="sec-head"><h2 id="listTitle">전체 산</h2>
+        <div class="sort-seg" id="sortSeg"><button data-sort="" class="on">기본</button><button data-sort="near">📍 가까운 순</button></div></div>
+      <p class="muted small list-note">★ 즐겨찾기는 맨 위에 고정</p>
       <div class="grid" id="mountainList"></div>
     </section>
   </main>
@@ -68,6 +71,7 @@
   <nav class="tabs" id="tabs">
     <button data-tab="weather" class="on">🌦️<span>날씨</span></button>
     <button data-tab="terrain">🗺️<span>지형도</span></button>
+    <button data-tab="course">🥾<span>코스</span></button>
     <button data-tab="nearby">🍲<span>주변</span></button>
     <button data-tab="route">🚗<span>길찾기</span></button>
     <button data-tab="gear">🎒<span>준비물</span></button>
@@ -78,11 +82,12 @@
     <section class="panel" data-panel="weather">
       <div id="alerts"></div>
       <div class="tiles" id="compare"></div>
-      <div class="card">
+      <div class="card course-card" id="courseCard" hidden></div>
+      <div class="card" id="hourlyCard">
         <div class="sec-head"><h3>시간별 예보 · 정상 기준</h3><span class="legend"><i class="lg t"></i>기온 <i class="lg f"></i>체감 <i class="lg p"></i>강수확률</span></div>
         <div class="hscroll"><div id="hourly" class="hourly"></div></div>
       </div>
-      <div class="card">
+      <div class="card" id="dailyCard">
         <h3>7일 예보</h3>
         <ul id="daily" class="daily"></ul>
       </div>
@@ -101,6 +106,20 @@
         <p>⛰️ 정상 · 🚩 주요 들머리 · <span class="trail-sample"></span> 등산로(빨강·파랑 선)</p>
         <p class="muted small">지형도는 등고선과 산 이름, 등산로를 함께 보여 줍니다. 산림청 공식 등산로 지도와 코스 정보는 아래 바로가기에서 확인하세요.</p>
         <div class="links" id="terrainLinks"></div>
+      </div>
+    </section>
+
+    <!-- 산행코스 -->
+    <section class="panel" data-panel="course" hidden>
+      <div id="courseInfo"></div>
+      <div class="map-slot" id="slot-course"></div>
+      <div class="card" id="relCard" hidden>
+        <div class="sec-head"><h3>🧭 지도에 등록된 이름 있는 코스</h3></div>
+        <ul id="relList" class="poi-list rel-list"></ul>
+      </div>
+      <div class="card info-card">
+        <p class="muted small">코스는 OpenStreetMap 등산로 자료로 계산한 <b>참고용</b>입니다. 실제 탐방로 통제·휴식년제·낙석 구간은 국립공원공단·지자체 안내를 꼭 확인하세요. 산행 시간은 쉬는 시간을 뺀 걷는 시간입니다.</p>
+        <div class="links" id="courseLinks"></div>
       </div>
     </section>
 
@@ -184,6 +203,7 @@
 <script src="js/util.js"></script>
 <script src="js/api.js"></script>
 <script src="js/map.js"></script>
+<script src="js/course.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
